@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  body {
+    padding-bottom: 4.5rem;
+  }
+
+  .contraste-alto body {
+    background: #000;
+  }
+
+  .contraste-alto *:not(svg):not(svg *) {
+    background-color: #000 !important;
+    color: #fff !important;
+    border-color: #fff !important;
+  }
+
+  .contraste-alto button:not(svg):not(svg *),
+  .contraste-alto a:not(svg):not(svg *),
+  .contraste-alto th:not(svg):not(svg *) {
+    color: #ffe600 !important;
+  }
+
+  .contraste-alto svg,
+  .contraste-alto svg * {
+    color: #ffe600 !important;
+    background-color: transparent !important;
+  }
+
+  .contraste-alto input,
+  .contraste-alto select,
+  .contraste-alto textarea {
+    background-color: #000 !important;
+    color: #fff !important;
+    border: 2px solid #fff !important;
+  }
+
+  .contraste-alto *:focus-visible {
+    outline: 3px solid #ffe600 !important;
+    outline-offset: 2px;
+  }
+}

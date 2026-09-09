@@ -1,0 +1,130 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function provedor() {
+      return request.auth.token.firebase.sign_in_provider;
+    }
+
+    function refUsuario(orgId) {
+      return /databases/$(database)/documents/orgs/$(orgId)/usuarios/$(request.auth.uid);
+    }
+
+    function temPerfil(orgId) {
+      return autenticado() && exists(refUsuario(orgId));
+    }
+
+    // Gestão (coordenação): perfil papel == 'gestora'.
+    function gestora(orgId) {
+      return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'gestora';
+    }
+
+    // Profissional (psicóloga, fono…): edita apenas os casos onde é responsável.
+    function profissional(orgId) {
+      return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'profissional';
+    }
+
+    // Recepcionista: só a Frequência — lê todos os alunos/profissionais e lança presença.
+    function recepcionista(orgId) {
+      return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'recepcionista';
+    }
+
+    function meuProfissionalId(orgId) {
+      return get(refUsuario(orgId)).data.profissionalId;
+    }
+
+    // Portal das escolas: professores entram por sessão anônima via link com token.
+    function portal() {
+      return autenticado() && provedor() == 'anonymous';
+    }
+
+    function souResponsavel(orgId) {
+      return profissional(orgId) && meuProfissionalId(orgId) in resource.data.profissionalIds;
+    }
+
+    // Portal (anônimo) pode anexar SÓ a ficha assinada do encaminhamento que ele mesmo criou (ainda novo).
+    function portalAnexaFichaAssinada() {
+      return portal()
+        && resource.data.isNew == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fichaAssinada']);
+    }
+
+    function encaminhamentoValido() {
+      let dados = request.resource.data;
+      return dados.isNew == true
+        && dados.arquivadoEm == null
+        && dados.nome is string
+        && dados.instituicaoId is string
+        && dados.profissionalIds is list
+        && dados.profissionalIds.size() == 0;
+    }
+
+    // Perfis de acesso: cada um lê o próprio; só a gestora gerencia.
+    match /orgs/{orgId}/usuarios/{uid} {
+      allow get: if autenticado() && (request.auth.uid == uid || gestora(orgId));
+      allow list, write: if gestora(orgId);
+    }
+
+    // Fila de crianças: gestora tudo; profissional só os casos dela; recepcionista só lê; portal só cria.
+    match /orgs/{orgId}/alunos/{documento} {
+      allow read: if gestora(orgId) || souResponsavel(orgId) || recepcionista(orgId);
+      allow update: if gestora(orgId) || souResponsavel(orgId) || portalAnexaFichaAssinada();
+      allow create: if gestora(orgId) || (portal() && encaminhamentoValido());
+      allow delete: if gestora(orgId);
+    }
+
+    // Auditoria: gestora e profissional geram/leem; nunca alteram nem apagam.
+    match /orgs/{orgId}/historico/{documento} {
+      allow read, create: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow update, delete: if false;
+    }
+
+    // Frequência: gestora, profissional e recepcionista lançam/consultam.
+    match /orgs/{orgId}/frequencia/{documento} {
+      allow read, create, update: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow delete: if false;
+    }
+
+    // Profissionais: leitura pela equipe logada; escrita só gestora.
+    match /orgs/{orgId}/profissionais/{documento} {
+      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow create, update: if gestora(orgId);
+      allow delete: if gestora(orgId);
+    }
+
+    // Atividades da sessão: equipe logada lê para lançar; só a gestora gerencia.
+    match /orgs/{orgId}/atividades/{documento} {
+      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow create, update: if gestora(orgId);
+      allow delete: if false;
+    }
+
+    // Escolas/CMEIs: portal precisa listar para o professor escolher a instituição.
+    match /orgs/{orgId}/instituicoes/{documento} {
+      allow read: if autenticado();
+      allow create, update: if gestora(orgId);
+      allow delete: if false;
+    }
+
+    // Tokens dos professores: portal lê o próprio token; só a gestora gerencia.
+    match /orgs/{orgId}/tokens/{token} {
+      allow get: if autenticado();
+      allow list, create, update, delete: if gestora(orgId);
+    }
+
+    // Demais coleções: exclusivas da gestão.
+    match /orgs/{orgId}/{colecao}/{documento} {
+      allow read, create, update: if gestora(orgId);
+      allow delete: if false;
+    }
+
+    match /{caminho=**} {
+      allow read, write: if false;
+    }
+  }
+}
