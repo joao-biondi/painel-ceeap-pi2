@@ -1,0 +1,270 @@
+{
+  "organizationId": "ceeap-santa-helena",
+  "users": [
+    {
+      "uid": "uid-gestora-demo",
+      "email": "gestora@demo.ceeap.test",
+      "password": "DemoSenha2026!",
+      "displayName": "Gestora Demo",
+      "profile": { "nome": "Gestora Demo", "papel": "gestora", "profissionalId": null }
+    },
+    {
+      "uid": "uid-recepcao-demo",
+      "email": "recepcao@demo.ceeap.test",
+      "password": "DemoSenha2026!",
+      "displayName": "Recepção Demo",
+      "profile": { "nome": "Recepção Demo", "papel": "recepcionista", "profissionalId": null }
+    },
+    {
+      "uid": "uid-prof-fono-demo",
+      "email": "fono@demo.ceeap.test",
+      "password": "DemoSenha2026!",
+      "displayName": "Profissional Fono Demo",
+      "profile": { "nome": "Profissional Fono Demo", "papel": "profissional", "profissionalId": "prof-fono-demo" }
+    },
+    {
+      "uid": "uid-prof-psico-demo",
+      "email": "psicologia@demo.ceeap.test",
+      "password": "DemoSenha2026!",
+      "displayName": "Profissional Psico Demo",
+      "profile": { "nome": "Profissional Psico Demo", "papel": "profissional", "profissionalId": "prof-psico-demo" }
+    }
+  ],
+  "documents": [
+    {
+      "path": "instituicoes/escola-demo",
+      "data": { "nome": "Escola Demonstração", "tipo": "ESCOLA", "criadoEm": "2026-11-28T12:00:00.000Z", "arquivadoEm": null }
+    },
+    {
+      "path": "instituicoes/cmei-demo",
+      "data": { "nome": "CMEI Demonstração", "tipo": "CMEI", "criadoEm": "2026-11-28T12:00:00.000Z", "arquivadoEm": null }
+    },
+    {
+      "path": "profissionais/prof-fono-demo",
+      "data": { "nome": "Profissional Fono Demo", "especialidade": "FONO", "criadoEm": "2026-11-28T12:00:00.000Z", "arquivadoEm": null }
+    },
+    {
+      "path": "profissionais/prof-psico-demo",
+      "data": { "nome": "Profissional Psico Demo", "especialidade": "PSI", "criadoEm": "2026-11-28T12:00:00.000Z", "arquivadoEm": null }
+    },
+    {
+      "path": "atividades/atividade-demo",
+      "data": { "nome": "Atendimento Demo", "contaPresenca": true, "mensagemLembrete": "Mensagem fictícia de teste.", "criadoEm": "2026-11-28T12:00:00.000Z", "arquivadoEm": null }
+    },
+    {
+      "path": "tokens/0123456789abcdef0123456789abcdef",
+      "data": { "instituicaoId": "escola-demo", "professores": ["Professora Demo"] }
+    },
+    {
+      "path": "tokens/abcdef0123456789abcdef0123456789",
+      "data": { "instituicaoId": "cmei-demo", "professores": ["Educadora Demo"] }
+    },
+    {
+      "path": "alunos/aluno-fono-demo",
+      "data": {
+        "nome": "Aluna Fono Demo",
+        "instituicaoId": "escola-demo",
+        "necessidadeFono": true,
+        "necessidadePsi": false,
+        "necessidadeMulti": false,
+        "statusFono": "ATENDIMENTO",
+        "statusPsi": null,
+        "statusMulti": null,
+        "profissionalIds": ["prof-fono-demo"],
+        "isNew": false,
+        "diasFono": [2],
+        "diasPsi": [],
+        "diasMulti": [],
+        "agendaPorProfissional": { "prof-fono-demo": { "dias": [2], "hora": "09:00", "tipo": "ATENDIMENTO" } },
+        "criadoEm": "2026-11-28T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "fichas/aluno-fono-demo",
+      "data": {
+        "observacoes": "Observação clínica sintética de demonstração.",
+        "enviadoPor": "Professora Demo",
+        "prioridade": null,
+        "motivoPrioridade": null,
+        "motivoArquivamento": null,
+        "ficha": {
+          "cgm": "DEMO-001",
+          "dataNascimento": "2016-01-01",
+          "sexo": "",
+          "anoSerie": "3º ano",
+          "turma": "A",
+          "periodo": "Matutino",
+          "mae": "Responsável Demo",
+          "pai": "",
+          "endereco": "Endereço de demonstração",
+          "telefone": "000000000",
+          "dataEncaminhamento": "2026-11-28",
+          "sintese": "Observação clínica sintética de demonstração.",
+          "pergunta1": "",
+          "pergunta2": "",
+          "pergunta3": "",
+          "pergunta4": "",
+          "pergunta5": "Fonoaudiologia",
+          "respProfessor": "Professora Demo",
+          "respDiretor": "Diretor Demo",
+          "respCoordenador": "",
+          "respPsicopedagogo": ""
+        },
+        "fichaAssinada": null,
+        "telefone": "000000000",
+        "portalTokenHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "criadoEm": "2026-11-28T12:00:00.000Z"
+      }
+    },
+    {
+      "path": "alunos/aluno-fono-demo/frequencia/frequencia-demo-fono",
+      "data": {
+        "scope": "student-frequency",
+        "orgId": "ceeap-santa-helena",
+        "alunoId": "aluno-fono-demo",
+        "data": "2026-11-27",
+        "presente": true,
+        "motivoAusencia": null,
+        "eventoStatus": null,
+        "atividade": "Atendimento Demo",
+        "profissionalId": "prof-fono-demo",
+        "observacao": "Frequência fictícia.",
+        "criadoEm": "2026-11-27T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "alunos/aluno-fono-demo/historico/historico-demo-fono",
+      "data": {
+        "alunoId": "aluno-fono-demo",
+        "autorUid": "uid-prof-fono-demo",
+        "autorNome": "Profissional Fono Demo",
+        "resumo": "Registro de demonstração.",
+        "criadoEm": "2026-11-27T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "alunos/aluno-psico-demo",
+      "data": {
+        "nome": "Aluno Psico Demo",
+        "instituicaoId": "escola-demo",
+        "necessidadeFono": false,
+        "necessidadePsi": true,
+        "necessidadeMulti": false,
+        "statusFono": null,
+        "statusPsi": "ESPERA",
+        "statusMulti": null,
+        "profissionalIds": ["prof-psico-demo"],
+        "isNew": true,
+        "diasFono": [],
+        "diasPsi": [],
+        "diasMulti": [],
+        "agendaPorProfissional": { "prof-psico-demo": { "dias": [], "hora": "", "tipo": "ATENDIMENTO" } },
+        "criadoEm": "2026-11-28T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "fichas/aluno-psico-demo",
+      "data": {
+        "observacoes": "Outro texto clínico fictício.",
+        "enviadoPor": "Educadora Demo",
+        "prioridade": "Acompanhamento demo",
+        "motivoPrioridade": "Dado fictício de demonstração.",
+        "motivoArquivamento": null,
+        "ficha": {
+          "cgm": "DEMO-002",
+          "dataNascimento": "2017-02-02",
+          "sexo": "",
+          "anoSerie": "2º ano",
+          "turma": "B",
+          "periodo": "Vespertino",
+          "mae": "Responsável Demo 2",
+          "pai": "",
+          "endereco": "Endereço fictício 2",
+          "telefone": "000000001",
+          "dataEncaminhamento": "2026-11-28",
+          "sintese": "Outro texto clínico fictício.",
+          "pergunta1": "",
+          "pergunta2": "",
+          "pergunta3": "",
+          "pergunta4": "",
+          "pergunta5": "Psicologia",
+          "respProfessor": "Educadora Demo",
+          "respDiretor": "Diretor Demo",
+          "respCoordenador": "",
+          "respPsicopedagogo": ""
+        },
+        "fichaAssinada": null,
+        "telefone": "000000001",
+        "portalTokenHash": null,
+        "criadoEm": "2026-11-28T12:00:00.000Z"
+      }
+    },
+    {
+      "path": "alunos/aluno-psico-demo/frequencia/frequencia-demo-psico",
+      "data": {
+        "scope": "student-frequency",
+        "orgId": "ceeap-santa-helena",
+        "alunoId": "aluno-psico-demo",
+        "data": "2026-11-26",
+        "presente": false,
+        "motivoAusencia": "FALTA",
+        "eventoStatus": null,
+        "atividade": "Atendimento Demo",
+        "profissionalId": "prof-psico-demo",
+        "observacao": "Frequência sintética.",
+        "criadoEm": "2026-11-26T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "alunos/aluno-psico-demo/historico/historico-demo-psico",
+      "data": {
+        "alunoId": "aluno-psico-demo",
+        "autorUid": "uid-prof-psico-demo",
+        "autorNome": "Profissional Psico Demo",
+        "resumo": "Outro evento de demonstração.",
+        "criadoEm": "2026-11-26T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "alunos/aluno-sem-vinculo-demo",
+      "data": {
+        "nome": "Aluno Sem Vínculo Demo",
+        "instituicaoId": "cmei-demo",
+        "necessidadeFono": false,
+        "necessidadePsi": false,
+        "necessidadeMulti": true,
+        "statusFono": null,
+        "statusPsi": null,
+        "statusMulti": "ESPERA",
+        "profissionalIds": [],
+        "isNew": false,
+        "diasFono": [],
+        "diasPsi": [],
+        "diasMulti": [],
+        "criadoEm": "2026-11-28T12:00:00.000Z",
+        "arquivadoEm": null
+      }
+    },
+    {
+      "path": "fichas/aluno-sem-vinculo-demo",
+      "data": {
+        "observacoes": "Ficha fictícia sem vínculo profissional.",
+        "enviadoPor": null,
+        "prioridade": null,
+        "motivoPrioridade": null,
+        "motivoArquivamento": null,
+        "ficha": null,
+        "fichaAssinada": null,
+        "telefone": null,
+        "portalTokenHash": null,
+        "criadoEm": "2026-11-28T12:00:00.000Z"
+      }
+    }
+  ]
+}

@@ -8,10 +8,12 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+functions/lib
 dist
 dist-ssr
 *.local
 .env
+.env.emulator
 
 # Editor directories and files
 .vscode/*
@@ -25,5 +27,13 @@ dist-ssr
 *.sw?
 
 .vercel
+.firebase
+functions/.env.*
+!functions/.env.example
+!functions/.env.demo-ceeap-pi2
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+emulator-export
 
 backups/

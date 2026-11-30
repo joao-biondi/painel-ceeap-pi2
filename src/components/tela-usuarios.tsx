@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { KeyRound, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react';
+import { Mail, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react';
 import type { PapelUsuario, Profissional, Usuario } from '../types/dominio';
 import { normalizarNome, ordenarPorNome } from '../lib/alunos-util';
 import type { DadosNovoUsuario } from '../lib/gestao-usuarios';
@@ -27,7 +27,6 @@ const BADGE_PAPEL: Record<PapelUsuario, { rotulo: string; cor: string }> = {
 export function TelaUsuarios({ usuarios, profissionais, aoCriar, aoRemover, uidAtual }: TelaUsuariosProps) {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
   const [papel, setPapel] = useState<PapelUsuario>('profissional');
   const [profissionalId, setProfissionalId] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -40,22 +39,23 @@ export function TelaUsuarios({ usuarios, profissionais, aoCriar, aoRemover, uidA
   const aoSubmeter = async (e: FormEvent) => {
     e.preventDefault();
     const nomeLimpo = normalizarNome(nome);
-    if (!nomeLimpo || !email.trim() || senha.length < 6) return;
+    if (!nomeLimpo || !email.trim()) return;
     if (papel === 'profissional' && !profissionalId) return;
     setSalvando(true);
-    const ok = await aoCriar({
-      nome: nomeLimpo,
-      email: email.trim(),
-      senha,
-      papel,
-      profissionalId: papel === 'profissional' ? profissionalId : null,
-    });
-    setSalvando(false);
-    if (ok) {
-      setNome('');
-      setEmail('');
-      setSenha('');
-      setProfissionalId('');
+    try {
+      const ok = await aoCriar({
+        nome: nomeLimpo,
+        email: email.trim(),
+        papel,
+        profissionalId: papel === 'profissional' ? profissionalId : null,
+      });
+      if (ok) {
+        setNome('');
+        setEmail('');
+        setProfissionalId('');
+      }
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -73,11 +73,6 @@ export function TelaUsuarios({ usuarios, profissionais, aoCriar, aoRemover, uidA
           <div>
             <label className="block text-sm font-medium text-indigo-900 mb-1">E-mail de acesso</label>
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ana@exemplo.com" className="w-full px-4 py-2.5 border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-indigo-900 mb-1">Senha provisória</label>
-            <input type="text" required minLength={6} value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="mínimo 6 caracteres" className="w-full px-4 py-2.5 border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            <p className="text-xs text-indigo-700/70 mt-1">A pessoa troca depois em "Esqueci minha senha".</p>
           </div>
           <div>
             <label className="block text-sm font-medium text-indigo-900 mb-1">Papel</label>
@@ -102,8 +97,11 @@ export function TelaUsuarios({ usuarios, profissionais, aoCriar, aoRemover, uidA
             </div>
           )}
         </div>
+        <p className="text-xs text-indigo-800/80">
+          Uma senha aleatória será criada no sistema e enviaremos um link para a pessoa definir a própria senha. A senha provisória não será exibida.
+        </p>
         <button type="submit" disabled={salvando} className="bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors flex items-center gap-2 disabled:opacity-60">
-          <KeyRound className="w-5 h-5" /> {salvando ? 'Criando acesso...' : 'Criar acesso'}
+          <Mail className="w-5 h-5" /> {salvando ? 'Criando e enviando link...' : 'Criar acesso e enviar link'}
         </button>
       </form>
 

@@ -16,4 +16,18 @@ export async function excluirDocumentoPermanente(colecao: string, id: string): P
 }
 
 export const excluirAlunoPermanente = (id: string): Promise<void> =>
-  excluirDocumentoPermanente('alunos', id);
+  (async () => {
+    if (firestoreConfigurado()) {
+      const [{ httpsCallable }, { obterFunctions }] = await Promise.all([
+        import('firebase/functions'),
+        import('./firebase'),
+      ]);
+      const remover = httpsCallable<{ alunoId: string }, { ok: boolean }>(
+        obterFunctions(),
+        'deleteStudentRecord',
+      );
+      await remover({ alunoId: id });
+      return;
+    }
+    await excluirDocumentoPermanente('alunos', id);
+  })();

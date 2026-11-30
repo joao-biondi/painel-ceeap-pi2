@@ -134,7 +134,7 @@ export interface FichaEncaminhamento {
   respPsicopedagogo: string;
 }
 
-export interface Aluno extends DocumentoBase {
+export interface AlunoOperacional extends DocumentoBase {
   nome: string;
   instituicaoId: string;
   necessidadeFono: boolean;
@@ -144,14 +144,7 @@ export interface Aluno extends DocumentoBase {
   statusPsi: StatusAluno | null;
   statusMulti: StatusAluno | null;
   profissionalIds: string[];
-  observacoes: string;
   isNew: boolean;
-  enviadoPor: string | null;
-  prioridade: string | null;
-  motivoPrioridade: string | null;
-  motivoArquivamento: string | null;
-  ficha: FichaEncaminhamento | null;
-  fichaAssinada: FichaAssinada | null;
   diasFono: DiaSemana[];
   diasPsi: DiaSemana[];
   diasMulti: DiaSemana[];
@@ -161,11 +154,26 @@ export interface Aluno extends DocumentoBase {
   tipoFono?: TipoLembrete;
   tipoPsi?: TipoLembrete;
   tipoMulti?: TipoLembrete;
-  telefone?: string;
   agendaPorProfissional?: Record<string, AgendaProfissional>;
 }
 
+export interface FichaAluno {
+  observacoes: string;
+  enviadoPor: string | null;
+  prioridade: string | null;
+  motivoPrioridade: string | null;
+  motivoArquivamento: string | null;
+  ficha: FichaEncaminhamento | null;
+  fichaAssinada: FichaAssinada | null;
+  telefone?: string | null;
+  portalTokenHash?: string | null;
+}
+
+export interface Aluno extends AlunoOperacional, FichaAluno {}
+
 export interface RegistroFrequencia extends DocumentoBase {
+  scope?: 'student-frequency';
+  orgId?: string;
   alunoId: string;
   data: string;
   presente: boolean;

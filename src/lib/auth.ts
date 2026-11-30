@@ -14,12 +14,8 @@ export function completarEmail(entrada: string): string {
 }
 
 const carregarAuth = async () => {
-  const [{ getAuth }, { obterDb }] = await Promise.all([
-    import('firebase/auth'),
-    import('./firebase'),
-  ]);
-  obterDb();
-  const auth = getAuth();
+  const { obterAuth } = await import('./firebase');
+  const auth = obterAuth();
   auth.languageCode = 'pt-BR';
   return auth;
 };

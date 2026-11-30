@@ -1,23 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { BadgeCheck, CheckCircle, Download, ExternalLink, FileCheck, FileSignature, Save, Upload } from 'lucide-react';
 import type { FichaEncaminhamento, Instituicao } from '../types/dominio';
+import type { EnvioPortal } from '../types/portal';
 import { normalizarNome, temNecessidade } from '../lib/alunos-util';
 import { usandoFirestore } from '../lib/repositorios';
 import { buscarTokenEscola } from '../lib/tokens-portal';
 import { aplicarMascaraTelefone } from '../lib/mascaras';
-
-export interface EnvioPortal {
-  nome: string;
-  instituicaoId: string;
-  necessidadeFono: boolean;
-  necessidadePsi: boolean;
-  necessidadeMulti: boolean;
-  observacoes: string;
-  ficha: FichaEncaminhamento;
-  prioridade: string;
-  motivoPrioridade: string;
-  enviadoPor: string | null;
-}
 
 const FICHA_VAZIA: FichaEncaminhamento = {
   cgm: '',
@@ -94,15 +82,31 @@ export function TelaPortalEscola({ instituicoes, aoEnviar, aoAnexarFichaAssinada
   const [professoresEscola, setProfessoresEscola] = useState<string[]>([]);
   const [professorSelecionado, setProfessorSelecionado] = useState('');
   const [instituicaoTravada, setInstituicaoTravada] = useState(false);
+  const [tokenResolvido, setTokenResolvido] = useState(!usandoFirestore);
+  const [tokenValido, setTokenValido] = useState(!usandoFirestore);
 
   useEffect(() => {
-    if (!usandoFirestore) return;
+    if (!usandoFirestore) {
+      setTokenResolvido(true);
+      setTokenValido(true);
+      return;
+    }
     const token = new URLSearchParams(window.location.search).get('token');
-    if (!token) return;
+    if (!token) {
+      setTokenResolvido(true);
+      setTokenValido(false);
+      return;
+    }
     let cancelado = false;
     buscarTokenEscola(token)
       .then((dados) => {
-        if (cancelado || !dados) return;
+        if (cancelado) return;
+        setTokenResolvido(true);
+        setTokenValido(Boolean(dados));
+        if (!dados) {
+          aoAvisar('Este link do portal é inválido ou foi revogado. Solicite um novo link à escola.');
+          return;
+        }
         setProfessoresEscola(dados.professores);
         setInstituicaoTravada(Boolean(dados.instituicaoId));
         const unico = dados.professores.length === 1 ? dados.professores[0] : '';
@@ -114,7 +118,11 @@ export function TelaPortalEscola({ instituicoes, aoEnviar, aoAnexarFichaAssinada
         }));
       })
       .catch(() => {
-        if (!cancelado) aoAvisar('Não foi possível validar o link da escola. Preencha o nome manualmente.');
+        if (!cancelado) {
+          setTokenResolvido(true);
+          setTokenValido(false);
+          aoAvisar('Não foi possível validar o link da escola. Recarregue a página ou solicite um novo link.');
+        }
       });
     return () => {
       cancelado = true;
@@ -126,6 +134,10 @@ export function TelaPortalEscola({ instituicoes, aoEnviar, aoAnexarFichaAssinada
 
   const aoSubmeter = async (e: FormEvent) => {
     e.preventDefault();
+    if (usandoFirestore && !tokenValido) {
+      aoAvisar('O link da escola precisa ser validado antes de enviar o encaminhamento.');
+      return;
+    }
     if (!formulario.nome.trim() || !formulario.instituicaoId || !temNecessidade(formulario)) {
       aoAvisar('Preencha o nome do aluno, a escola e pelo menos uma necessidade.');
       return;
@@ -183,6 +195,25 @@ export function TelaPortalEscola({ instituicoes, aoEnviar, aoAnexarFichaAssinada
       setGerandoPdf(false);
     }
   };
+
+  if (usandoFirestore && !tokenResolvido) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+        <p role="status" className="text-sm font-semibold text-slate-600">Validando o link da escola…</p>
+      </div>
+    );
+  }
+
+  if (usandoFirestore && !tokenValido) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-slate-800">Link do portal inválido</h1>
+          <p className="mt-2 text-sm text-slate-600">Use o link individual enviado pelo CEEAP ou solicite a emissão de outro link.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col p-4 md:p-8">

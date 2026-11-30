@@ -6,10 +6,14 @@ import type {
   Profissional,
   RegistroFrequencia,
   RegistroHistorico,
+  PapelUsuario,
 } from '../types/dominio';
 import type { Repositorio } from './contrato';
 import { firestoreConfigurado } from './config-firebase';
 import { criarRepositorioLocal } from './repositorio-local';
+import { obterDb, obterOrgId } from './firebase';
+import { criarRepositorioAlunosFirestore } from './repositorio-alunos-firestore';
+import { criarRepositorioFrequenciaFirestore } from './repositorio-frequencia-firestore';
 
 export const usandoFirestore = firestoreConfigurado();
 
@@ -79,12 +83,16 @@ function criarRepositorio<T extends DocumentoBase>(nomeColecao: string): Reposit
     : criarRepositorioLocal<T>(nomeColecao);
 }
 
-export const repositorioAlunos = criarRepositorio<Aluno>('alunos');
+const repositorioAlunosLocal = criarRepositorioLocal<Aluno>('alunos');
+
+export function criarRepositorioAlunos(papel: PapelUsuario, profissionalId?: string | null): Repositorio<Aluno> {
+  return usandoFirestore
+    ? criarRepositorioAlunosFirestore({ db: obterDb(), orgId: obterOrgId(), papel, profissionalId })
+    : repositorioAlunosLocal;
+}
 
 export function repositorioAlunosDoProfissional(profissionalId: string): Repositorio<Aluno> {
-  return usandoFirestore
-    ? criarRepositorioFirestoreLazy<Aluno>('alunos', { campo: 'profissionalIds', valor: profissionalId })
-    : repositorioAlunos;
+  return criarRepositorioAlunos('profissional', profissionalId);
 }
 
 const erroSemVinculo = () => Promise.reject(new Error('Perfil de profissional sem profissional vinculado.'));
@@ -106,7 +114,17 @@ export const repositorioAlunosVazio: Repositorio<Aluno> = {
 export const repositorioInstituicoes = criarRepositorio<Instituicao>('instituicoes');
 export const repositorioProfissionais = criarRepositorio<Profissional>('profissionais');
 export const repositorioAtividades = criarRepositorio<Atividade>('atividades');
-export const repositorioFrequencia = criarRepositorio<RegistroFrequencia>('frequencia');
+const repositorioFrequenciaLocal = criarRepositorioLocal<RegistroFrequencia>('frequencia');
+
+export function criarRepositorioFrequencia(
+  papel: PapelUsuario,
+  profissionalId?: string | null,
+): Repositorio<RegistroFrequencia> {
+  return usandoFirestore
+    ? criarRepositorioFrequenciaFirestore({ db: obterDb(), orgId: obterOrgId(), papel, profissionalId })
+    : repositorioFrequenciaLocal;
+}
+
 export const repositorioHistorico = criarRepositorio<RegistroHistorico>('historico');
 
 export type { DadosCriacao, Repositorio } from './contrato';

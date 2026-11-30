@@ -43,6 +43,14 @@ export function useSessao(): EstadoSessao {
       setPerfilConfigurado(true);
       return;
     }
+    if (usuario.anonimo) {
+      setPapel('profissional');
+      setProfissionalId(null);
+      setNomeExibicao(null);
+      setPerfilConfigurado(false);
+      setPerfilResolvido(true);
+      return;
+    }
     let cancelado = false;
     setPerfilResolvido(false);
     buscarUsuario(usuario.uid)

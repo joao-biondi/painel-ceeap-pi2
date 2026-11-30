@@ -33,6 +33,7 @@ interface TelaAlunosProps {
   alunos: Aluno[];
   alunosArquivados: Aluno[];
   ehGestora: boolean;
+  podeAbrirEdicao: boolean;
   instituicoes: Instituicao[];
   nomeProfissionalPorId: Map<string, string>;
   termoBusca: string;
@@ -58,6 +59,7 @@ export function TelaAlunos({
   alunos,
   alunosArquivados,
   ehGestora,
+  podeAbrirEdicao,
   instituicoes,
   nomeProfissionalPorId,
   termoBusca,
@@ -214,7 +216,7 @@ export function TelaAlunos({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-slate-900">{aluno.nome}</span>
                         {aluno.isNew && <span className="bg-red-500 text-white font-black text-[9px] px-2 py-0.5 rounded-full tracking-wide animate-pulse">Novo</span>}
-                        {aluno.prioridade && <span title={aluno.motivoPrioridade ?? undefined} className="bg-amber-100 text-amber-800 font-bold text-[9px] px-2 py-0.5 rounded-full tracking-wide border border-amber-200">📢 {aluno.prioridade}</span>}
+                        {aluno.prioridade && <span title={aluno.motivoPrioridade ?? undefined} className="bg-amber-100 text-amber-800 font-bold text-[9px] px-2 py-0.5 rounded-full tracking-wide border border-amber-200">📢 {aluno.prioridade}</span>}
                       </div>
                     </td>
                     <td className="p-4 text-slate-600 text-xs">{nomeInstituicaoPorId.get(aluno.instituicaoId) || 'Desconhecida'}</td>
@@ -225,22 +227,22 @@ export function TelaAlunos({
                         {aluno.necessidadeMulti && <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] rounded font-bold">MULTI</span>}
                       </div>
                     </td>
-                    <td onClick={() => aoAbrirEdicao(aluno)} className="p-4 cursor-pointer group">
+                    <td onClick={podeAbrirEdicao ? () => aoAbrirEdicao(aluno) : undefined} className={`p-4 group ${podeAbrirEdicao ? 'cursor-pointer' : ''}`}>
                       <span className="text-xs font-medium text-slate-700 group-hover:text-indigo-600 transition-colors">{formatarEstadoAgrupado(aluno)}</span>
                     </td>
                     <td className="p-4"><span className="text-slate-600 text-xs font-medium">{aluno.profissionalIds.map((id) => nomeProfissionalPorId.get(id)).filter(Boolean).join(', ') || '-'}</span></td>
-                    <td onClick={() => aoAbrirEdicao(aluno)} className="p-4 text-slate-500 text-xs cursor-pointer group hover:bg-slate-100/50">
-                      <div className="max-w-[280px] truncate group-hover:text-indigo-600 font-medium transition-colors">{aluno.observacoes || <span className="italic text-slate-300">Adicionar obs...</span>}</div>
+                    <td onClick={podeAbrirEdicao ? () => aoAbrirEdicao(aluno) : undefined} className={`p-4 text-slate-500 text-xs group ${podeAbrirEdicao ? 'cursor-pointer hover:bg-slate-100/50' : ''}`}>
+                      <div className="max-w-[280px] truncate group-hover:text-indigo-600 font-medium transition-colors">{aluno.observacoes || (podeAbrirEdicao ? <span className="italic text-slate-300">Adicionar obs...</span> : '—')}</div>
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex justify-center gap-1">
-                        <button onClick={() => aoChamarAvaliacao(aluno)} title="Chamar para avaliação" className={`p-1.5 rounded-lg ${aluno.prioridade ? 'text-amber-600 bg-amber-50' : 'text-slate-400 hover:text-amber-600'}`}><Megaphone className="w-4 h-4" /></button>
-                        <button onClick={() => aoAbrirEdicao(aluno)} title="Editar" className="text-slate-400 hover:text-indigo-600 p-1.5 rounded-lg"><Edit2 className="w-4 h-4" /></button>
-                        {mostrandoArquivados ? (
+                        {ehGestora && <button onClick={() => aoChamarAvaliacao(aluno)} title="Chamar para avaliação" className={`p-1.5 rounded-lg ${aluno.prioridade ? 'text-amber-600 bg-amber-50' : 'text-slate-400 hover:text-amber-600'}`}><Megaphone className="w-4 h-4" /></button>}
+                        {podeAbrirEdicao && <button onClick={() => aoAbrirEdicao(aluno)} title="Editar" className="text-slate-400 hover:text-indigo-600 p-1.5 rounded-lg"><Edit2 className="w-4 h-4" /></button>}
+                        {ehGestora && (mostrandoArquivados ? (
                           <button onClick={() => aoDesarquivar(aluno.id)} title="Desarquivar" className="text-slate-400 hover:text-emerald-600 p-1.5 rounded-lg"><RotateCcw className="w-4 h-4" /></button>
                         ) : (
                           <button onClick={() => aoArquivar(aluno.id)} title="Arquivar" className="text-slate-400 hover:text-red-600 p-1.5 rounded-lg"><Archive className="w-4 h-4" /></button>
-                        )}
+                        ))}
                         {ehGestora && (
                           <button onClick={() => aoExcluir(aluno.id, aluno.nome)} title="Excluir permanentemente" className="text-slate-400 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                         )}

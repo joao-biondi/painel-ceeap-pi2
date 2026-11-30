@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArchiveRestore, Bell, Building, CalendarCheck, Edit2, LayoutDashboard, List, ListTodo, LogOut, Printer, School, Stethoscope, UserCog, X } from 'lucide-react';
 import type { Aluno, EspecialidadeProfissional, TipoInstituicao } from './types/dominio';
+import type { EnvioPortal } from './types/portal';
 import { ATIVIDADES_PADRAO } from './types/dominio';
-import { repositorioAlunos, repositorioAlunosDoProfissional, repositorioAlunosVazio, repositorioAtividades, repositorioFrequencia, repositorioHistorico, repositorioInstituicoes, repositorioProfissionais, usandoFirestore } from './lib/repositorios';
+import { criarRepositorioAlunos, criarRepositorioFrequencia, repositorioAtividades, repositorioHistorico, repositorioInstituicoes, repositorioProfissionais, usandoFirestore } from './lib/repositorios';
+import { combinarDadosAluno } from './lib/alunos-dados';
 import { resumirAlteracoes } from './lib/historico-util';
 import { useColecao } from './hooks/use-colecao';
 import { useColecaoArquivada } from './hooks/use-colecao-arquivada';
+import { useFichas } from './hooks/use-fichas';
+import { useHistoricoAluno } from './hooks/use-historico-aluno';
 import { useUrlState } from './hooks/use-url-state';
 import { calcularEstatisticas, contarPorInstituicao, ordenarPorNome } from './lib/alunos-util';
 import type { TipoRelatorio } from './lib/relatorio-pdf';
@@ -21,7 +25,7 @@ import { TelaInstituicoes } from './components/tela-instituicoes';
 import { TelaProfissionais } from './components/tela-profissionais';
 import { TelaAtividades } from './components/tela-atividades';
 import { TelaArquivados } from './components/tela-arquivados';
-import { TelaPortalEscola, type EnvioPortal } from './components/tela-portal-escola';
+import { TelaPortalEscola } from './components/tela-portal-escola';
 import { ModalEditarAluno } from './components/modal-editar-aluno';
 import { ModalChamarAvaliacao } from './components/modal-chamar-avaliacao';
 import { TelaFrequencia } from './components/tela-frequencia';
@@ -54,47 +58,79 @@ export default function PainelApp() {
   const [termoBusca, setTermoBusca] = useUrlState('q', '');
   const [filtroInstituicao, setFiltroInstituicao] = useUrlState('inst', 'ALL');
   const [filtroSituacao, setFiltroSituacao] = useUrlState('sit', '');
+  const [lancamentoAberto, setLancamentoAberto] = useState<{ aluno: Aluno; data: string } | null>(null);
+  const [alunoDaFicha, setAlunoDaFicha] = useState<Aluno | null>(null);
+  const [alunoHistorico, setAlunoHistorico] = useState<Aluno | null>(null);
+
+  const ehGestora = papel === 'gestora';
+  const ehRecepcionista = papel === 'recepcionista';
 
   const repoAlunos = useMemo(
-    () =>
-      !perfilResolvido
-        ? repositorioAlunosVazio
-        : papel === 'profissional'
-          ? (profissionalId ? repositorioAlunosDoProfissional(profissionalId) : repositorioAlunosVazio)
-          : repositorioAlunos,
-    [perfilResolvido, papel, profissionalId],
+    () => criarRepositorioAlunos(papel, profissionalId),
+    [papel, profissionalId],
+  );
+  const repoFrequencia = useMemo(
+    () => criarRepositorioFrequencia(papel, profissionalId),
+    [papel, profissionalId],
   );
 
   const profissionalSemVinculo = perfilResolvido && papel === 'profissional' && !profissionalId;
 
   const dadosProntos = !autenticacaoAtiva || perfilResolvido;
+  const dadosDaEquipeProntos = dadosProntos && !usuario?.anonimo;
+  const precisaFrequencia = dadosProntos && (
+    aba === 'attendance'
+    || ehRecepcionista
+    || lancamentoAberto !== null
+    || alunoDaFicha !== null
+    || alunoHistorico !== null
+  );
 
-  const { itens: alunos, erro: erroAlunos } = useColecao(repoAlunos, dadosProntos);
+  const { itens: alunosSemFicha, erro: erroAlunos } = useColecao(repoAlunos, dadosProntos);
+  const { itens: alunosArquivadosSemFicha } = useColecaoArquivada(repoAlunos, dadosProntos);
   const { itens: instituicoes, erro: erroInstituicoes } = useColecao(repositorioInstituicoes, dadosProntos);
-  const { itens: profissionais } = useColecao(repositorioProfissionais, dadosProntos);
-  const { itens: atividades, carregando: atividadesCarregando } = useColecao(repositorioAtividades, dadosProntos);
-  const { itens: registrosFrequencia } = useColecao(repositorioFrequencia, dadosProntos);
-  const { itens: registrosHistorico } = useColecao(repositorioHistorico, dadosProntos);
+  const { itens: profissionais } = useColecao(repositorioProfissionais, dadosDaEquipeProntos);
+  const { itens: atividades, carregando: atividadesCarregando } = useColecao(repositorioAtividades, dadosDaEquipeProntos);
+  const { itens: registrosFrequencia } = useColecao(repoFrequencia, precisaFrequencia);
+  const { itens: registrosHistoricoLocal } = useColecao(repositorioHistorico, dadosProntos && !usandoFirestore);
   const usuarios = useUsuarios(dadosProntos && papel === 'gestora');
 
-  const { itens: alunosArquivados } = useColecaoArquivada(repoAlunos, dadosProntos);
   const { itens: instituicoesArquivadas } = useColecaoArquivada(repositorioInstituicoes, dadosProntos);
-  const { itens: profissionaisArquivados } = useColecaoArquivada(repositorioProfissionais, dadosProntos);
+  const { itens: profissionaisArquivados } = useColecaoArquivada(repositorioProfissionais, dadosDaEquipeProntos);
+
+  const idsAlunos = useMemo(
+    () => [...alunosSemFicha, ...alunosArquivadosSemFicha].map((aluno) => aluno.id),
+    [alunosSemFicha, alunosArquivadosSemFicha],
+  );
+  const fichasPorAluno = useFichas(idsAlunos, papel, dadosProntos);
+  const alunos = useMemo(
+    () => usandoFirestore
+      ? alunosSemFicha.map((aluno) => combinarDadosAluno(aluno, fichasPorAluno[aluno.id]))
+      : alunosSemFicha,
+    [alunosSemFicha, fichasPorAluno],
+  );
+  const alunosArquivados = useMemo(
+    () => usandoFirestore
+      ? alunosArquivadosSemFicha.map((aluno) => combinarDadosAluno(aluno, fichasPorAluno[aluno.id]))
+      : alunosArquivadosSemFicha,
+    [alunosArquivadosSemFicha, fichasPorAluno],
+  );
 
   const [mensagem, setMensagem] = useState<MensagemDialogo | null>(null);
   const [confirmacao, setConfirmacao] = useState<ConfirmacaoDialogo | null>(null);
   const [alunoEmEdicao, setAlunoEmEdicao] = useState<Aluno | null>(null);
   const [alunoParaChamar, setAlunoParaChamar] = useState<Aluno | null>(null);
-  const [lancamentoAberto, setLancamentoAberto] = useState<{
-    aluno: Aluno;
-    data: string;
-  } | null>(null);
-  const [alunoDaFicha, setAlunoDaFicha] = useState<Aluno | null>(null);
   const [alunoParaArquivar, setAlunoParaArquivar] = useState<Aluno | null>(null);
-  const [alunoHistorico, setAlunoHistorico] = useState<Aluno | null>(null);
   const [mostrarNovos, setMostrarNovos] = useState(false);
   const [mostrarOpcoesPdf, setMostrarOpcoesPdf] = useState(false);
   const [importando, setImportando] = useState(false);
+
+  const historicoFirestore = useHistoricoAluno(
+    alunoHistorico?.id ?? null,
+    papel,
+    Boolean(alunoHistorico) && dadosProntos,
+  );
+  const registrosHistorico = usandoFirestore ? historicoFirestore : registrosHistoricoLocal;
 
   const instituicoesOrdenadas = useMemo(() => ordenarPorNome(instituicoes), [instituicoes]);
   const estatisticas = useMemo(() => calcularEstatisticas(alunos, instituicoes), [alunos, instituicoes]);
@@ -112,8 +148,6 @@ export default function PainelApp() {
   );
   const alunosNovos = useMemo(() => alunos.filter((a) => a.isNew), [alunos]);
 
-  const ehGestora = papel === 'gestora';
-  const ehRecepcionista = papel === 'recepcionista';
   const veTodosAlunos = ehGestora || ehRecepcionista;
   const souResponsavel = (a: Aluno) => profissionalId != null && a.profissionalIds.includes(profissionalId);
   const alunosVisiveis = useMemo(
@@ -157,8 +191,9 @@ export default function PainelApp() {
 
   const erroDados = perfilResolvido ? erroAlunos || erroInstituicoes : null;
 
-  const avisar = (texto: string) =>
+  const avisar = useCallback((texto: string) => {
     setMensagem({ titulo: 'Atenção', texto, tipo: 'warning' });
+  }, []);
 
   const reportarErro = (titulo: string, err: unknown) => {
     console.error(titulo, err);
@@ -167,7 +202,7 @@ export default function PainelApp() {
 
   const aoCriarAlunoManual = async (formulario: FormularioAluno) => {
     try {
-      await repositorioAlunos.criar({
+      await repoAlunos.criar({
         ...formulario,
         statusFono: formulario.necessidadeFono ? 'ESPERA' : null,
         statusPsi: formulario.necessidadePsi ? 'ESPERA' : null,
@@ -190,9 +225,16 @@ export default function PainelApp() {
   };
 
   const aoEnviarPeloPortal = async (envio: EnvioPortal): Promise<string | null> => {
-    const { prioridade, motivoPrioridade, ...dados } = envio;
     try {
-      return await repositorioAlunos.criar({
+      if (usandoFirestore) {
+        const token = new URLSearchParams(window.location.search).get('token') ?? '';
+        const { enviarEncaminhamento } = await import('./lib/portal-api');
+        const resultado = await enviarEncaminhamento(token, envio);
+        return resultado.alunoId;
+      }
+
+      const { prioridade, motivoPrioridade, ...dados } = envio;
+      return await repoAlunos.criar({
         ...dados,
         statusFono: envio.necessidadeFono ? 'ESPERA' : null,
         statusPsi: envio.necessidadePsi ? 'ESPERA' : null,
@@ -219,7 +261,13 @@ export default function PainelApp() {
       const { lerFichaAssinada, ErroFichaAssinada } = await import('./lib/ficha-assinada');
       try {
         const fichaAssinada = await lerFichaAssinada(arquivo);
-        await repositorioAlunos.atualizar(alunoId, { fichaAssinada });
+        if (usandoFirestore) {
+          const token = new URLSearchParams(window.location.search).get('token') ?? '';
+          const { anexarFichaAssinada } = await import('./lib/portal-api');
+          await anexarFichaAssinada(token, alunoId, fichaAssinada);
+        } else {
+          await repoAlunos.atualizar(alunoId, { fichaAssinada });
+        }
         return true;
       } catch (err) {
         if (err instanceof ErroFichaAssinada) {
@@ -242,12 +290,26 @@ export default function PainelApp() {
     });
     if (!resumo) return;
     try {
-      await repositorioHistorico.criar({
+      const registro = {
         alunoId: id,
         autorUid: usuario?.uid ?? null,
         autorNome: nomeExibicao ?? 'Gestão',
         resumo,
-      });
+      };
+      if (usandoFirestore) {
+        if (!usuario?.uid) throw new Error('Sessão da equipe não encontrada para registrar o histórico.');
+        const [{ addDoc, collection }, { obterDb, obterOrgId }] = await Promise.all([
+          import('firebase/firestore'),
+          import('./lib/firebase'),
+        ]);
+        await addDoc(collection(obterDb(), 'orgs', obterOrgId(), 'alunos', id, 'historico'), {
+          ...registro,
+          criadoEm: new Date().toISOString(),
+          arquivadoEm: null,
+        });
+      } else {
+        await repositorioHistorico.criar(registro);
+      }
     } catch (err) {
       reportarErro('Erro ao registrar histórico', err);
     }
@@ -256,7 +318,7 @@ export default function PainelApp() {
   const aoSalvarEdicao = async (id: string, dados: Partial<Aluno>) => {
     const anterior = alunos.find((a) => a.id === id);
     try {
-      await repositorioAlunos.atualizar(id, dados);
+      await repoAlunos.atualizar(id, dados);
       await registrarHistorico(id, dados, anterior);
     } catch (err) {
       reportarErro('Erro ao salvar', err);
@@ -287,8 +349,8 @@ export default function PainelApp() {
   const aoConfirmarArquivamento = async (motivo: string) => {
     if (!alunoParaArquivar) return;
     try {
-      await repositorioAlunos.atualizar(alunoParaArquivar.id, { motivoArquivamento: motivo || null });
-      await repositorioAlunos.arquivar(alunoParaArquivar.id);
+      await repoAlunos.atualizar(alunoParaArquivar.id, { motivoArquivamento: motivo || null });
+      await repoAlunos.arquivar(alunoParaArquivar.id);
       await registrarHistorico(alunoParaArquivar.id, { motivoArquivamento: motivo || null }, alunoParaArquivar);
     } catch (err) {
       reportarErro('Erro ao arquivar', err);
@@ -332,7 +394,7 @@ export default function PainelApp() {
       await criarUsuarioComLogin(dados);
       setMensagem({
         titulo: 'Acesso criado',
-        texto: `Conta de ${dados.nome} criada. Passe o e-mail e a senha provisória para a pessoa.`,
+        texto: `Conta de ${dados.nome} criada. Enviamos um link para a pessoa definir a própria senha.`,
         tipo: 'info',
       });
       return true;
@@ -447,7 +509,7 @@ export default function PainelApp() {
 
   const aoDesarquivarAluno = async (id: string) => {
     try {
-      await repositorioAlunos.desarquivar(id);
+      await repoAlunos.desarquivar(id);
     } catch (err) {
       reportarErro('Erro ao restaurar', err);
     }
@@ -478,7 +540,7 @@ export default function PainelApp() {
         texto,
         alunos,
         instituicoes,
-        repositorioAlunos,
+        repoAlunos,
         repositorioInstituicoes,
       );
       setMensagem({
@@ -499,9 +561,9 @@ export default function PainelApp() {
       for (const sessao of resultado.sessoes) {
         const { registroExistenteId, ...dados } = sessao;
         if (registroExistenteId) {
-          await repositorioFrequencia.atualizar(registroExistenteId, dados);
+          await repoFrequencia.atualizar(registroExistenteId, dados);
         } else {
-          await repositorioFrequencia.criar({
+          await repoFrequencia.criar({
             ...dados,
             alunoId: lancamentoAberto.aluno.id,
             data: lancamentoAberto.data,
@@ -509,7 +571,7 @@ export default function PainelApp() {
         }
       }
       for (const id of resultado.removidos) {
-        await repositorioFrequencia.arquivar(id);
+        await repoFrequencia.arquivar(id);
       }
     } catch (err) {
       reportarErro('Erro ao lançar frequência', err);
@@ -520,13 +582,13 @@ export default function PainelApp() {
     try {
       for (const item of resultado.itens) {
         if (item.registroExistenteId) {
-          await repositorioFrequencia.atualizar(item.registroExistenteId, item.lancamento);
+          await repoFrequencia.atualizar(item.registroExistenteId, item.lancamento);
         } else {
-          await repositorioFrequencia.criar({ ...item.lancamento, alunoId: item.alunoId, data: item.data });
+          await repoFrequencia.criar({ ...item.lancamento, alunoId: item.alunoId, data: item.data });
         }
       }
       for (const id of resultado.removidos) {
-        await repositorioFrequencia.arquivar(id);
+        await repoFrequencia.arquivar(id);
       }
     } catch (err) {
       reportarErro('Erro ao lançar frequência', err);
@@ -853,6 +915,7 @@ export default function PainelApp() {
               alunos={alunosVisiveis}
               alunosArquivados={alunosArquivadosVisiveis}
               ehGestora={ehGestora}
+              podeAbrirEdicao={!ehRecepcionista}
               instituicoes={instituicoesOrdenadas}
               nomeProfissionalPorId={nomeProfissionalPorId}
               termoBusca={termoBusca}

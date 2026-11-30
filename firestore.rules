@@ -2,13 +2,16 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function autenticado() {
       return request.auth != null;
     }
 
-    function provedor() {
-      return request.auth.token.firebase.sign_in_provider;
+    function provedorAuth() {
+      return request.auth.token.get('firebase', {}).get('sign_in_provider', '');
+    }
+
+    function equipeAutenticada() {
+      return autenticado() && provedorAuth() != 'anonymous';
     }
 
     function refUsuario(orgId) {
@@ -16,111 +19,246 @@ service cloud.firestore {
     }
 
     function temPerfil(orgId) {
-      return autenticado() && exists(refUsuario(orgId));
+      return equipeAutenticada() && exists(refUsuario(orgId));
     }
 
-    // Gestão (coordenação): perfil papel == 'gestora'.
     function gestora(orgId) {
       return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'gestora';
     }
 
-    // Profissional (psicóloga, fono…): edita apenas os casos onde é responsável.
     function profissional(orgId) {
       return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'profissional';
     }
 
-    // Recepcionista: só a Frequência — lê todos os alunos/profissionais e lança presença.
     function recepcionista(orgId) {
       return temPerfil(orgId) && get(refUsuario(orgId)).data.papel == 'recepcionista';
     }
 
-    function meuProfissionalId(orgId) {
-      return get(refUsuario(orgId)).data.profissionalId;
+    function profissionalId(orgId) {
+      return get(refUsuario(orgId)).data.get('profissionalId', null);
     }
 
-    // Portal das escolas: professores entram por sessão anônima via link com token.
-    function portal() {
-      return autenticado() && provedor() == 'anonymous';
+    function refAluno(orgId, alunoId) {
+      return /databases/$(database)/documents/orgs/$(orgId)/alunos/$(alunoId);
     }
 
-    function souResponsavel(orgId) {
-      return profissional(orgId) && meuProfissionalId(orgId) in resource.data.profissionalIds;
+    function alunoResponsavel(orgId, alunoId) {
+      return profissional(orgId)
+        && profissionalId(orgId) is string
+        && exists(refAluno(orgId, alunoId))
+        && get(refAluno(orgId, alunoId)).data.get('profissionalIds', []) is list
+        && profissionalId(orgId) in get(refAluno(orgId, alunoId)).data.get('profissionalIds', []);
     }
 
-    // Portal (anônimo) pode anexar SÓ a ficha assinada do encaminhamento que ele mesmo criou (ainda novo).
-    function portalAnexaFichaAssinada() {
-      return portal()
-        && resource.data.isNew == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fichaAssinada']);
+    function alunoAtualResponsavel(orgId) {
+      return profissional(orgId) && profissionalId(orgId) in resource.data.profissionalIds;
     }
 
-    function encaminhamentoValido() {
-      let dados = request.resource.data;
-      return dados.isNew == true
-        && dados.arquivadoEm == null
-        && dados.nome is string
-        && dados.instituicaoId is string
-        && dados.profissionalIds is list
-        && dados.profissionalIds.size() == 0;
+    function especialidadeProfissional(orgId) {
+      return get(
+        /databases/$(database)/documents/orgs/$(orgId)/profissionais/$(profissionalId(orgId))
+      ).data.get('especialidade', '');
     }
 
-    // Perfis de acesso: cada um lê o próprio; só a gestora gerencia.
+    function statusValido(valor) {
+      return valor == null || (valor is string && valor in ['ESPERA', 'ATENDIMENTO', 'CONCLUIDO']);
+    }
+
+    function statusDaMinhaAreaValido(orgId, alteracoes) {
+      return !alteracoes.hasAny(['statusFono', 'statusPsi', 'statusMulti'])
+        || (
+          especialidadeProfissional(orgId) == 'FONO'
+          && !alteracoes.hasAny(['statusPsi', 'statusMulti'])
+          && statusValido(request.resource.data.get('statusFono', null))
+        )
+        || (
+          especialidadeProfissional(orgId) == 'PSI'
+          && !alteracoes.hasAny(['statusFono', 'statusMulti'])
+          && statusValido(request.resource.data.get('statusPsi', null))
+        )
+        || (
+          especialidadeProfissional(orgId) in ['MULTI', 'PSICOPEDAGOGIA', 'PSICOMOTRICIDADE']
+          && !alteracoes.hasAny(['statusFono', 'statusPsi'])
+          && statusValido(request.resource.data.get('statusMulti', null))
+        );
+    }
+
+    function agendaAlteradaEPropria(orgId) {
+      let meuId = profissionalId(orgId);
+      let agendaAntes = resource.data.get('agendaPorProfissional', {});
+      let agendaDepois = request.resource.data.get('agendaPorProfissional', {});
+      return meuId is string
+        && agendaAntes is map
+        && agendaDepois is map
+        && agendaDepois.diff(agendaAntes).affectedKeys().hasOnly([meuId])
+        && meuId in agendaDepois
+        && agendaDepois[meuId] is map
+        && agendaDepois[meuId].keys().hasOnly(['dias', 'hora', 'tipo'])
+        && agendaDepois[meuId].get('dias', []) is list
+        && agendaDepois[meuId].get('dias', []).size() <= 5
+        && agendaDepois[meuId].get('hora', '') is string
+        && agendaDepois[meuId].get('hora', '').size() <= 5
+        && agendaDepois[meuId].get('tipo', '') is string
+        && agendaDepois[meuId].get('tipo', '').size() <= 120;
+    }
+
+    function profissionalPodeAtualizarAluno(orgId) {
+      let alteracoes = request.resource.data.diff(resource.data).affectedKeys();
+      return alunoAtualResponsavel(orgId)
+        && alteracoes.hasOnly(['agendaPorProfissional', 'statusFono', 'statusPsi', 'statusMulti'])
+        && (!alteracoes.hasAny(['agendaPorProfissional']) || agendaAlteradaEPropria(orgId))
+        && statusDaMinhaAreaValido(orgId, alteracoes);
+    }
+
+    function dadosFrequenciaValidos(orgId, alunoId) {
+      return request.resource.data.keys().hasOnly([
+          'scope', 'orgId', 'alunoId', 'data', 'presente', 'motivoAusencia', 'eventoStatus',
+          'atividade', 'profissionalId', 'observacao', 'criadoEm', 'arquivadoEm'
+        ])
+        && request.resource.data.keys().hasAll([
+          'scope', 'orgId', 'alunoId', 'data', 'presente', 'profissionalId',
+          'observacao', 'criadoEm', 'arquivadoEm'
+        ])
+        && request.resource.data.get('scope', '') == 'student-frequency'
+        && request.resource.data.get('orgId', '') == orgId
+        && request.resource.data.get('alunoId', '') == alunoId
+        && request.resource.data.get('data', '') is string
+        && request.resource.data.get('data', '').size() == 10
+        && request.resource.data.get('presente', false) is bool
+        && (request.resource.data.get('profissionalId', null) == null
+          || request.resource.data.get('profissionalId', null) is string)
+        && (request.resource.data.get('motivoAusencia', null) == null
+          || request.resource.data.get('motivoAusencia', null) in [
+            'FALTA', 'FERIADO', 'RECESSO', 'NAO_ATENDEU', 'ATESTADO', 'OUTROS'
+          ])
+        && (request.resource.data.get('eventoStatus', null) == null
+          || request.resource.data.get('eventoStatus', null) in ['ALTA', 'ARQUIVAMENTO', 'TRANSFERENCIA'])
+        && (request.resource.data.get('atividade', null) == null
+          || (request.resource.data.get('atividade', null) is string
+            && request.resource.data.get('atividade', null).size() <= 120))
+        && request.resource.data.get('observacao', '') is string
+        && request.resource.data.get('observacao', '').size() <= 4000
+        && request.resource.data.get('criadoEm', '') is string
+        && request.resource.data.get('criadoEm', '').size() <= 40
+        && (request.resource.data.get('arquivadoEm', null) == null
+          || (request.resource.data.get('arquivadoEm', null) is string
+            && request.resource.data.get('arquivadoEm', null).size() <= 40));
+    }
+
+    function profissionalDaFrequenciaVinculado(orgId, alunoId) {
+      let profId = request.resource.data.get('profissionalId', null);
+      let aluno = get(refAluno(orgId, alunoId)).data;
+      return profId == null
+        || (profId is string
+          && aluno.get('profissionalIds', []) is list
+          && profId in aluno.get('profissionalIds', []));
+    }
+
+    function dadosHistoricoValidos(alunoId) {
+      return request.resource.data.keys().hasOnly([
+          'alunoId', 'autorUid', 'autorNome', 'resumo', 'criadoEm', 'arquivadoEm'
+        ])
+        && request.resource.data.keys().hasAll([
+          'alunoId', 'autorUid', 'autorNome', 'resumo', 'criadoEm', 'arquivadoEm'
+        ])
+        && request.resource.data.get('alunoId', '') == alunoId
+        && request.resource.data.get('autorUid', '') == request.auth.uid
+        && request.resource.data.get('autorNome', '') is string
+        && request.resource.data.get('autorNome', '').size() <= 120
+        && request.resource.data.get('resumo', '') is string
+        && request.resource.data.get('resumo', '').size() > 0
+        && request.resource.data.get('resumo', '').size() <= 4000
+        && request.resource.data.get('criadoEm', '') is string
+        && request.resource.data.get('criadoEm', '').size() <= 40
+        && request.resource.data.get('arquivadoEm', null) == null;
+    }
+
     match /orgs/{orgId}/usuarios/{uid} {
-      allow get: if autenticado() && (request.auth.uid == uid || gestora(orgId));
-      allow list, write: if gestora(orgId);
+      allow get: if equipeAutenticada() && (request.auth.uid == uid || gestora(orgId));
+      allow list: if gestora(orgId);
+      allow create, update, delete: if gestora(orgId);
     }
 
-    // Fila de crianças: gestora tudo; profissional só os casos dela; recepcionista só lê; portal só cria.
-    match /orgs/{orgId}/alunos/{documento} {
-      allow read: if gestora(orgId) || souResponsavel(orgId) || recepcionista(orgId);
-      allow update: if gestora(orgId) || souResponsavel(orgId) || portalAnexaFichaAssinada();
-      allow create: if gestora(orgId) || (portal() && encaminhamentoValido());
+    match /orgs/{orgId}/alunos/{alunoId} {
+      allow get, list: if gestora(orgId) || recepcionista(orgId) || alunoAtualResponsavel(orgId);
+      allow create: if gestora(orgId);
+      allow update: if gestora(orgId) || profissionalPodeAtualizarAluno(orgId);
       allow delete: if gestora(orgId);
+
+      match /frequencia/{registroId} {
+        allow get, list: if gestora(orgId) || recepcionista(orgId) || alunoResponsavel(orgId, alunoId);
+        allow create: if exists(refAluno(orgId, alunoId))
+          && dadosFrequenciaValidos(orgId, alunoId)
+          && profissionalDaFrequenciaVinculado(orgId, alunoId)
+          && (gestora(orgId) || recepcionista(orgId) || (
+            alunoResponsavel(orgId, alunoId)
+            && request.resource.data.get('profissionalId', null) == profissionalId(orgId)
+          ));
+        allow update: if exists(refAluno(orgId, alunoId))
+          && dadosFrequenciaValidos(orgId, alunoId)
+          && profissionalDaFrequenciaVinculado(orgId, alunoId)
+          && request.resource.data.get('alunoId', '') == resource.data.get('alunoId', '')
+          && (gestora(orgId) || recepcionista(orgId) || (
+            alunoResponsavel(orgId, alunoId)
+            && request.resource.data.get('profissionalId', null) == resource.data.get('profissionalId', null)
+            && resource.data.get('profissionalId', null) == profissionalId(orgId)
+          ));
+        allow delete: if false;
+      }
+
+      match /historico/{registroId} {
+        allow get, list: if gestora(orgId) || alunoResponsavel(orgId, alunoId);
+        allow create: if dadosHistoricoValidos(alunoId)
+          && (gestora(orgId) || alunoResponsavel(orgId, alunoId));
+        allow update, delete: if false;
+      }
     }
 
-    // Auditoria: gestora e profissional geram/leem; nunca alteram nem apagam.
-    match /orgs/{orgId}/historico/{documento} {
-      allow read, create: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
-      allow update, delete: if false;
+    match /orgs/{orgId}/fichas/{alunoId} {
+      allow get: if gestora(orgId) || alunoResponsavel(orgId, alunoId);
+      allow list: if gestora(orgId);
+      allow create, delete: if gestora(orgId);
+      allow update: if gestora(orgId) || (
+        alunoResponsavel(orgId, alunoId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['observacoes'])
+        && request.resource.data.get('observacoes', '') is string
+          && request.resource.data.get('observacoes', '').size() <= 4000
+      );
     }
 
-    // Frequência: gestora, profissional e recepcionista lançam/consultam.
-    match /orgs/{orgId}/frequencia/{documento} {
-      allow read, create, update: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+    // Os caminhos antigos serão removidos na migração; clientes devem usar subcoleções do aluno.
+    match /orgs/{orgId}/frequencia/{registroId} {
+      allow read, write: if false;
+    }
+
+    match /orgs/{orgId}/historico/{registroId} {
+      allow read, write: if false;
+    }
+
+    match /orgs/{orgId}/profissionais/{profissionalId} {
+      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow create, update, delete: if gestora(orgId);
+    }
+
+    match /orgs/{orgId}/atividades/{atividadeId} {
+      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
+      allow create, update: if gestora(orgId);
       allow delete: if false;
     }
 
-    // Profissionais: leitura pela equipe logada; escrita só gestora.
-    match /orgs/{orgId}/profissionais/{documento} {
-      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
-      allow create, update: if gestora(orgId);
-      allow delete: if gestora(orgId);
-    }
-
-    // Atividades da sessão: equipe logada lê para lançar; só a gestora gerencia.
-    match /orgs/{orgId}/atividades/{documento} {
-      allow read: if gestora(orgId) || profissional(orgId) || recepcionista(orgId);
-      allow create, update: if gestora(orgId);
-      allow delete: if false;
-    }
-
-    // Escolas/CMEIs: portal precisa listar para o professor escolher a instituição.
-    match /orgs/{orgId}/instituicoes/{documento} {
+    match /orgs/{orgId}/instituicoes/{instituicaoId} {
       allow read: if autenticado();
       allow create, update: if gestora(orgId);
       allow delete: if false;
     }
 
-    // Tokens dos professores: portal lê o próprio token; só a gestora gerencia.
     match /orgs/{orgId}/tokens/{token} {
       allow get: if autenticado();
       allow list, create, update, delete: if gestora(orgId);
     }
 
-    // Demais coleções: exclusivas da gestão.
-    match /orgs/{orgId}/{colecao}/{documento} {
-      allow read, create, update: if gestora(orgId);
-      allow delete: if false;
+    match /orgs/{orgId}/portalRateLimits/{contadorId} {
+      allow read, write: if false;
     }
 
     match /{caminho=**} {

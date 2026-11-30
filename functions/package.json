@@ -1,0 +1,21 @@
+{
+  "name": "painel-ceeap-functions",
+  "private": true,
+  "main": "lib/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "seed:emulator": "node scripts/seed-emulator.mjs",
+    "migrate": "node scripts/migrate-sensitive-data.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "typescript": "^6.0.3"
+  }
+}

@@ -3,9 +3,20 @@ import { normalizarPapel, type PapelUsuario, type Usuario } from '../types/domin
 export interface DadosNovoUsuario {
   nome: string;
   email: string;
-  senha: string;
   papel: PapelUsuario;
   profissionalId: string | null;
+}
+
+export interface ContaAuthCriada {
+  uid: string;
+  remover: () => Promise<void>;
+}
+
+export interface DependenciasGestaoUsuarios {
+  criarConta: (email: string, senha: string, nome: string) => Promise<ContaAuthCriada>;
+  salvarPerfil: (uid: string, dados: { nome: string; papel: PapelUsuario; profissionalId: string | null }) => Promise<void>;
+  removerPerfil: (uid: string) => Promise<void>;
+  enviarRedefinicaoSenha: (email: string) => Promise<void>;
 }
 
 function mensagemErroAuth(codigo: string): string {
@@ -16,7 +27,7 @@ function mensagemErroAuth(codigo: string): string {
       return 'E-mail inválido.';
     case 'auth/weak-password':
     case 'auth/password-does-not-meet-requirements':
-      return 'A senha não atende à política mínima (ao menos 6 caracteres).';
+      return 'Não foi possível gerar uma credencial inicial compatível com a política de senha.';
     case 'auth/operation-not-allowed':
       return 'Login por e-mail/senha não está habilitado no Firebase (Authentication → Sign-in method).';
     case 'permission-denied':
@@ -27,48 +38,95 @@ function mensagemErroAuth(codigo: string): string {
   }
 }
 
-export class ErroCriacaoUsuario extends Error {}
+export class ErroCriacaoUsuario extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ErroCriacaoUsuario';
+  }
+}
+
+export function gerarSenhaInicial(): string {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function createUserManagementService(dependencias: DependenciasGestaoUsuarios) {
+  return {
+    async criarUsuarioComLogin(dados: DadosNovoUsuario): Promise<void> {
+      let conta: ContaAuthCriada | null = null;
+      try {
+        const senhaInicial = gerarSenhaInicial();
+        conta = await dependencias.criarConta(dados.email, senhaInicial, dados.nome);
+        await dependencias.salvarPerfil(conta.uid, {
+          nome: dados.nome,
+          papel: dados.papel,
+          profissionalId: dados.papel === 'profissional' ? dados.profissionalId : null,
+        });
+        await dependencias.enviarRedefinicaoSenha(dados.email);
+      } catch (erro) {
+        if (conta) {
+          const resultadoRollback = await Promise.allSettled([
+            dependencias.removerPerfil(conta.uid),
+            conta.remover(),
+          ]);
+          const rollbackFalhou = resultadoRollback.some((resultado) => resultado.status === 'rejected');
+          throw new ErroCriacaoUsuario(
+            rollbackFalhou
+              ? 'A criação falhou e a reversão não foi concluída integralmente. Peça à gestão para conferir o usuário e o perfil antes de tentar novamente.'
+              : 'A criação foi revertida porque não foi possível salvar o perfil ou enviar o link de redefinição de senha.',
+          );
+        }
+
+        const codigo = (erro as { code?: string })?.code ?? '';
+        throw new ErroCriacaoUsuario(mensagemErroAuth(codigo));
+      }
+    },
+  };
+}
 
 export async function criarUsuarioComLogin(dados: DadosNovoUsuario): Promise<void> {
-  const [
-    { initializeApp, deleteApp },
-    { getAuth, createUserWithEmailAndPassword, updateProfile, signOut },
-    { doc, setDoc },
-    { obterConfigFirebase, obterDb, obterOrgId },
-  ] = await Promise.all([
+  const [app, auth, firestore, firebase] = await Promise.all([
     import('firebase/app'),
     import('firebase/auth'),
     import('firebase/firestore'),
     import('./firebase'),
   ]);
+  const appSecundario = app.initializeApp(
+    firebase.obterConfigFirebase(),
+    `criar-usuario-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  const authSecundario = auth.getAuth(appSecundario);
+  if (firebase.firebaseUsaEmuladores()) {
+    auth.connectAuthEmulator(authSecundario, 'http://127.0.0.1:9099', { disableWarnings: true });
+  }
 
-  const appSecundario = initializeApp(obterConfigFirebase(), `criar-usuario-${Date.now()}`);
+  const authPrincipal = firebase.obterAuth();
+  const db = firebase.obterDb();
+  const service = createUserManagementService({
+    async criarConta(email, senhaInicial) {
+      const credential = await auth.createUserWithEmailAndPassword(authSecundario, email, senhaInicial);
+      return {
+        uid: credential.user.uid,
+        remover: () => auth.deleteUser(credential.user),
+      };
+    },
+    async salvarPerfil(uid, perfil) {
+      await firestore.setDoc(firestore.doc(db, 'orgs', firebase.obterOrgId(), 'usuarios', uid), perfil);
+    },
+    async removerPerfil(uid) {
+      await firestore.deleteDoc(firestore.doc(db, 'orgs', firebase.obterOrgId(), 'usuarios', uid));
+    },
+    async enviarRedefinicaoSenha(email) {
+      await auth.sendPasswordResetEmail(authPrincipal, email);
+    },
+  });
+
   try {
-    const authSecundario = getAuth(appSecundario);
-    let uid: string;
-    try {
-      const credencial = await createUserWithEmailAndPassword(
-        authSecundario,
-        dados.email,
-        dados.senha,
-      );
-      uid = credencial.user.uid;
-      await updateProfile(credencial.user, { displayName: dados.nome });
-    } catch (erro) {
-      console.error('Falha ao criar login do usuário:', erro);
-      const codigo = (erro as { code?: string }).code ?? '';
-      throw new ErroCriacaoUsuario(mensagemErroAuth(codigo));
-    }
-
-    const referencia = doc(obterDb(), 'orgs', obterOrgId(), 'usuarios', uid);
-    await setDoc(referencia, {
-      nome: dados.nome,
-      papel: dados.papel,
-      profissionalId: dados.papel === 'profissional' ? dados.profissionalId : null,
-    });
-    await signOut(authSecundario);
+    await service.criarUsuarioComLogin(dados);
   } finally {
-    await deleteApp(appSecundario);
+    if (authSecundario.currentUser) await auth.signOut(authSecundario).catch(() => {});
+    await app.deleteApp(appSecundario).catch(() => {});
   }
 }
 

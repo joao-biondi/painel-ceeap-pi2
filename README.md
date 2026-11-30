@@ -27,9 +27,9 @@ A aplicação (SPA) foi desenvolvida utilizando tecnologias modernas focadas em 
 O sistema possui controle de acesso rigoroso segmentado em 4 perfis:
 
 1.  **Gestora (Administrador):** Acesso total. Gerencia usuários, visualiza logs de auditoria e possui permissão exclusiva para exclusão permanente de registros.
-2.  **Recepcionista (Operacional):** Gerencia a fila de triagem, convoca alunos, agenda primeiras avaliações e lança a frequência diária.
-3.  **Profissional Especialista (Clínico):** Acesso restrito aos pacientes vinculados para preenchimento de evolução e atividades da sessão.
-4.  **Escolas / CMEIs (Usuário Externo):** Não possuem login. Acessam o sistema exclusivamente através de um **Portal Seguro (via link com token)** para submeter Fichas de Encaminhamento com o PDF assinado.
+2.  **Recepcionista (Operacional):** Lê dados operacionais e frequência, lança presença e não acessa fichas, PDFs assinados ou histórico clínico.
+3.  **Profissional Especialista (Clínico):** Lê somente os alunos vinculados; altera a própria agenda, status da especialidade e observações clínicas.
+4.  **Escolas / CMEIs (Usuário Externo):** Não criam senha. Abrem o **Portal Seguro (via link com token)** para enviar encaminhamentos e anexar o PDF assinado.
 
 ---
 
@@ -48,9 +48,11 @@ O sistema possui controle de acesso rigoroso segmentado em 4 perfis:
 ## Regras de Negócio e Segurança
 
 1.  **Controle de Faltas:** O sistema emite alertas automáticos quando a criança atinge 3 faltas.
-2.  **Segurança de Exclusão:** Proibição de *hard delete* para perfis não gestores (uso de Soft Delete / Arquivamento Temporário).
-3.  **Auditoria Imutável:** Todas as alterações no Firestore gravam o autor, data, hora e o registro modificado.
-4.  **Privacidade (LGPD):** Prontuários e evoluções clínicas são visíveis apenas pelo profissional responsável.
+2.  **Segurança de Exclusão:** Somente a gestora pode excluir permanentemente um aluno; a Function remove os dados aninhados junto da ficha.
+3.  **Auditoria:** Alterações relevantes em alunos geram entradas de histórico com autor, data e resumo; essas entradas não podem ser alteradas ou removidas pelos clientes.
+4.  **Privacidade (LGPD):** Dados operacionais ficam separados das fichas privadas. A gestora possui acesso organizacional; profissionais veem fichas e histórico somente de alunos vinculados; a recepção não vê fichas, PDFs ou histórico.
+5.  **Frequência e histórico:** Os registros ficam em subcoleções de cada aluno. O cliente consulta essas subcoleções por caminho de aluno; não há leitura global por collection-group.
+6.  **Portal e acessos:** Encaminhamentos e anexos passam por Cloud Functions com App Check e token de escola. Cada tipo de operação tem limite separado de 20 por hora e 100 por dia por token. Novos usuários recebem e-mail para definir a própria senha.
 
 ---
 
@@ -77,7 +79,8 @@ React + Vite + TypeScript + Tailwind CSS + Firebase (Firestore/Auth).
 
 ## Pré-requisitos
 
-- Node.js 18+
+- Node.js 22+
+- Java 21+ para o Firestore Emulator
 - Um projeto no [Firebase](https://console.firebase.google.com) (Firestore + Authentication)
 
 ## Como rodar
@@ -110,12 +113,62 @@ Suba o ambiente de desenvolvimento:
 npm run dev
 ```
 
+## Testar localmente com Firebase Emulator
+
+O fixture do repositório contém apenas contas e dados fictícios. O seed limpa e recria os dados do projeto local `demo-ceeap-pi2`; o script recusa outros projetos e endpoints fora de localhost.
+
+Instale também as dependências das Cloud Functions e prepare o arquivo Vite do Emulator:
+
+```bash
+npm --prefix functions install
+```
+
+No PowerShell, copie o arquivo de exemplo:
+
+```powershell
+Copy-Item .env.emulator.example .env.emulator
+```
+
+Inicie Auth, Firestore e Functions Emulators em um terminal:
+
+```bash
+npm run emulators:start
+```
+
+Em outro terminal, carregue o fixture sintético e rode a aplicação usando `mode=emulator`:
+
+```bash
+npm run emulators:seed
+npm run dev -- --mode emulator
+```
+
+Acesse `http://localhost:5173/?tab=portal&token=0123456789abcdef0123456789abcdef` para testar o encaminhamento fictício. Para iniciar a suíte completa de segurança, use `npm run emulators:security`; o comando sobe e encerra os emuladores automaticamente. O Emulator UI fica em `http://localhost:4000`.
+
+Contas do Emulator (não funcionam em Firebase hospedado):
+
+| Papel | E-mail | Senha de demonstração |
+| --- | --- | --- |
+| Gestora | `gestora@demo.ceeap.test` | `DemoSenha2026!` |
+| Recepção | `recepcao@demo.ceeap.test` | `DemoSenha2026!` |
+| Profissional Fono | `fono@demo.ceeap.test` | `DemoSenha2026!` |
+| Profissional Psicologia | `psicologia@demo.ceeap.test` | `DemoSenha2026!` |
+
+O front-end conecta somente a `127.0.0.1` quando `VITE_USE_FIREBASE_EMULATORS=true`. Esse setup é local no computador; não hospeda um Firebase de teste e não permite o acesso do celular pela rede.
+
+## App Check e migração de produção
+
+Em um projeto Firebase hospedado, configure o provedor reCAPTCHA Enterprise do App Check e preencha `VITE_FIREBASE_APPCHECK_SITE_KEY`. `VITE_FIREBASE_FUNCTIONS_REGION` precisa corresponder à região das Cloud Functions.
+
+A migração real não roda automaticamente. O comando local `npm run migration:dry-run` só apresenta o plano no Emulator. Uma migração hospedada exige backup, janela de manutenção e revisão do dry-run; para aplicar, use explicitamente `npm --prefix functions run migrate -- --project-id <projeto> --org-id <org> --apply` depois de confirmar o destino e a cópia de segurança. O modo `--apply` faz preflight de todos os documentos e sai com erro sem gravar se encontrar conflitos; se uma mudança concorrente gerar conflito depois do preflight, não publique as novas regras e rode novamente após revisar o relatório. Não faça deploy das regras/funções antes da migração e configuração do App Check.
+
 ## Scripts úteis
 
 ```bash
 npm run build     # build de produção
 npm run preview   # serve o build localmente
 npm test          # testes (Vitest)
+npm run test:firestore-rules # testes de autorização no Firestore Emulator
+npm run test:portal-backend  # testes do portal e das Callables nos emuladores
 ```
 
 ## Regras do Firestore

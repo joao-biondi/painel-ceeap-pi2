@@ -25,22 +25,25 @@ interface LinhaStatusAreaProps {
   rotulo: string;
   habilitada: boolean;
   status: StatusAluno | null;
+  disabledHabilitada?: boolean;
+  disabledStatus?: boolean;
   aoMudarHabilitada: (marcada: boolean) => void;
   aoMudarStatus: (status: StatusAluno) => void;
   corCheckbox: string;
 }
 
-function LinhaStatusArea({ rotulo, habilitada, status, aoMudarHabilitada, aoMudarStatus, corCheckbox }: LinhaStatusAreaProps) {
+function LinhaStatusArea({ rotulo, habilitada, status, disabledHabilitada = false, disabledStatus = false, aoMudarHabilitada, aoMudarStatus, corCheckbox }: LinhaStatusAreaProps) {
   return (
     <div className="flex items-center gap-3 bg-white p-2.5 rounded-lg border border-slate-200">
       <label className="flex items-center gap-3 flex-1 cursor-pointer">
-        <input type="checkbox" checked={habilitada} onChange={(e) => aoMudarHabilitada(e.target.checked)} className={`w-5 h-5 rounded ${corCheckbox}`} />
+        <input type="checkbox" checked={habilitada} disabled={disabledHabilitada} onChange={(e) => aoMudarHabilitada(e.target.checked)} className={`w-5 h-5 rounded ${corCheckbox}`} />
         <span className="text-sm font-semibold">{rotulo}</span>
       </label>
       {habilitada && (
         <select
           aria-label={`Estado de ${rotulo}`}
           value={status ?? 'ESPERA'}
+          disabled={disabledStatus}
           onChange={(e) => aoMudarStatus(e.target.value as StatusAluno)}
           className={`text-[11px] font-bold px-2.5 py-1.5 rounded-full border-none focus:ring-2 cursor-pointer ${status === 'ESPERA' ? 'bg-orange-100 text-orange-800' : status === 'ATENDIMENTO' ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-600'}`}
         >
@@ -54,6 +57,9 @@ function LinhaStatusArea({ rotulo, habilitada, status, aoMudarHabilitada, aoMuda
 }
 
 export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividades, ehGestora, profissionalIdAtual, aoSalvar, aoFechar, aoAvisar, aoVerHistorico }: ModalEditarAlunoProps) {
+  const ehProfissional = !ehGestora;
+  const especialidadeAtual = profissionais.find((profissional) => profissional.id === profissionalIdAtual)?.especialidade;
+  const areaProfissionalAtual = especialidadeAtual ? AREA_DA_ESPECIALIDADE[especialidadeAtual] : null;
   const podeEditarAgenda = (profId: string): boolean =>
     ehGestora || profissionalIdAtual === profId;
   const [rascunho, setRascunho] = useState<Aluno>(aluno);
@@ -147,6 +153,30 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
 
   const aoSubmeter = async (e: FormEvent) => {
     e.preventDefault();
+    if (ehProfissional) {
+      if (!profissionalIdAtual) {
+        aoAvisar('O perfil profissional não está vinculado a uma especialidade. Peça à gestão para revisar seu acesso.');
+        return;
+      }
+      const dados: Partial<Aluno> = { observacoes: rascunho.observacoes };
+      const agendaAnterior = aluno.agendaPorProfissional?.[profissionalIdAtual] ?? { dias: [], hora: '', tipo: 'Atendimento' };
+      const agendaAtual = rascunho.agendaPorProfissional?.[profissionalIdAtual] ?? agendaAnterior;
+      if (JSON.stringify(agendaAnterior) !== JSON.stringify(agendaAtual)) {
+        dados.agendaPorProfissional = { [profissionalIdAtual]: agendaAtual };
+      }
+      if (areaProfissionalAtual === 'FONO' && aluno.statusFono !== rascunho.statusFono) {
+        dados.statusFono = rascunho.statusFono;
+      }
+      if (areaProfissionalAtual === 'PSI' && aluno.statusPsi !== rascunho.statusPsi) {
+        dados.statusPsi = rascunho.statusPsi;
+      }
+      if (areaProfissionalAtual === 'MULTI' && aluno.statusMulti !== rascunho.statusMulti) {
+        dados.statusMulti = rascunho.statusMulti;
+      }
+      await aoSalvar(aluno.id, dados);
+      aoFechar();
+      return;
+    }
     if (!rascunho.nome.trim() || !rascunho.instituicaoId || !temNecessidade(rascunho)) {
       aoAvisar('Preencha os dados obrigatórios.');
       return;
@@ -228,7 +258,7 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
           )}
         </div>
 
-        {aluno.isNew && (
+        {ehGestora && aluno.isNew && (
           <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 flex items-center gap-3 shadow-sm">
             <Bell className="w-6 h-6 text-red-600 shrink-0" />
             <p className="text-sm text-red-800">
@@ -243,17 +273,17 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold tracking-wide text-slate-500 mb-1">Nome da criança *</label>
-              <input type="text" required value={rascunho.nome} onChange={(e) => setRascunho({ ...rascunho, nome: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+              <input type="text" required value={rascunho.nome} readOnly={!ehGestora} onChange={(e) => setRascunho({ ...rascunho, nome: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none read-only:bg-slate-100" />
             </div>
             <div>
               <label className="block text-xs font-bold tracking-wide text-slate-500 mb-1">Instituição escolar *</label>
-              <select required value={rascunho.instituicaoId} onChange={(e) => setRascunho({ ...rascunho, instituicaoId: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white outline-none">
+              <select required value={rascunho.instituicaoId} disabled={!ehGestora} onChange={(e) => setRascunho({ ...rascunho, instituicaoId: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white outline-none disabled:bg-slate-100">
                 {instituicoes.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </select>
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs font-bold tracking-wide text-slate-500 mb-1">Telefone (WhatsApp) <span className="font-normal normal-case text-slate-400">— usado nos lembretes de atendimento</span></label>
-              <input type="tel" inputMode="numeric" value={rascunho.telefone ?? rascunho.ficha?.telefone ?? ''} onChange={(e) => setRascunho({ ...rascunho, telefone: aplicarMascaraTelefone(e.target.value) })} placeholder="(45) 99999-9999" className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+              <input type="tel" inputMode="numeric" value={rascunho.telefone ?? rascunho.ficha?.telefone ?? ''} readOnly={!ehGestora} onChange={(e) => setRascunho({ ...rascunho, telefone: aplicarMascaraTelefone(e.target.value) })} placeholder="(45) 99999-9999" className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none read-only:bg-slate-100" />
             </div>
           </div>
 
@@ -266,6 +296,8 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                 rotulo="Fonoaudiólogo"
                 habilitada={rascunho.necessidadeFono}
                 status={rascunho.statusFono}
+                disabledHabilitada={!ehGestora}
+                disabledStatus={!ehGestora && areaProfissionalAtual !== 'FONO'}
                 aoMudarHabilitada={(marcada) => setRascunho({ ...rascunho, necessidadeFono: marcada, statusFono: marcada ? (rascunho.statusFono ?? 'ESPERA') : null })}
                 aoMudarStatus={(status) => setRascunho({ ...rascunho, statusFono: status })}
                 corCheckbox="text-blue-600"
@@ -274,6 +306,8 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                 rotulo="Psicólogo"
                 habilitada={rascunho.necessidadePsi}
                 status={rascunho.statusPsi}
+                disabledHabilitada={!ehGestora}
+                disabledStatus={!ehGestora && areaProfissionalAtual !== 'PSI'}
                 aoMudarHabilitada={(marcada) => setRascunho({ ...rascunho, necessidadePsi: marcada, statusPsi: marcada ? (rascunho.statusPsi ?? 'ESPERA') : null })}
                 aoMudarStatus={(status) => setRascunho({ ...rascunho, statusPsi: status })}
                 corCheckbox="text-purple-600"
@@ -282,6 +316,8 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                 rotulo="Multidisciplinar"
                 habilitada={rascunho.necessidadeMulti}
                 status={rascunho.statusMulti}
+                disabledHabilitada={!ehGestora}
+                disabledStatus={!ehGestora && areaProfissionalAtual !== 'MULTI'}
                 aoMudarHabilitada={(marcada) => setRascunho({ ...rascunho, necessidadeMulti: marcada, statusMulti: marcada ? (rascunho.statusMulti ?? 'ESPERA') : null })}
                 aoMudarStatus={(status) => setRascunho({ ...rascunho, statusMulti: status })}
                 corCheckbox="text-emerald-600"
@@ -434,7 +470,7 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                       <input
                         type="checkbox"
                         checked={marcado}
-                        disabled={bloqueado}
+                        disabled={!ehGestora || bloqueado}
                         onChange={(e) => alternarProfissional(p.id, e.target.checked)}
                         className="w-5 h-5 rounded text-indigo-600"
                       />
@@ -474,7 +510,7 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                 <ExternalLink className="w-3 h-3" /> Como subir o nível da conta (prata/ouro)
               </a>
             </div>
-            <input type="file" accept="application/pdf" ref={inputAnexoRef} onChange={(e) => { void aoSelecionarAnexo(e); }} className="hidden" aria-label="Anexar ficha assinada" />
+            {ehGestora && <input type="file" accept="application/pdf" ref={inputAnexoRef} onChange={(e) => { void aoSelecionarAnexo(e); }} className="hidden" aria-label="Anexar ficha assinada" />}
             {rascunho.fichaAssinada ? (
               <div className="flex flex-col md:flex-row md:items-center gap-2">
                 <p className="text-sm font-semibold text-emerald-700 flex items-center gap-2 flex-1 min-w-0">
@@ -484,15 +520,17 @@ export function ModalEditarAluno({ aluno, instituicoes, profissionais, atividade
                 </p>
                 <div className="flex gap-1 shrink-0">
                   <button type="button" onClick={() => { void aoBaixarAssinada(); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 hover:bg-indigo-50"><Download className="w-3.5 h-3.5" /> Baixar</button>
-                  <button type="button" onClick={() => { void aoRemoverAssinada(); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5" /> Remover</button>
+                  {ehGestora && <button type="button" onClick={() => { void aoRemoverAssinada(); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5" /> Remover</button>}
                 </div>
               </div>
             ) : (
               <div className="flex flex-col md:flex-row md:items-center gap-2">
                 <p className="text-xs text-slate-500 flex-1">Nenhuma ficha assinada anexada ainda.</p>
-                <button type="button" onClick={() => inputAnexoRef.current?.click()} disabled={anexando} className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-60">
-                  <Upload className="w-4 h-4" /> {anexando ? 'Anexando...' : 'Anexar PDF Assinado'}
-                </button>
+                {ehGestora
+                  ? <button type="button" onClick={() => inputAnexoRef.current?.click()} disabled={anexando} className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-60">
+                      <Upload className="w-4 h-4" /> {anexando ? 'Anexando...' : 'Anexar PDF Assinado'}
+                    </button>
+                  : <span className="text-xs text-slate-400">O anexo é gerenciado pela coordenação ou pela escola.</span>}
               </div>
             )}
           </div>
