@@ -216,7 +216,7 @@ export function TelaAlunos({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-slate-900">{aluno.nome}</span>
                         {aluno.isNew && <span className="bg-red-500 text-white font-black text-[9px] px-2 py-0.5 rounded-full tracking-wide animate-pulse">Novo</span>}
-                        {aluno.prioridade && <span title={aluno.motivoPrioridade ?? undefined} className="bg-amber-100 text-amber-800 font-bold text-[9px] px-2 py-0.5 rounded-full tracking-wide border border-amber-200">📢 {aluno.prioridade}</span>}
+                        {aluno.prioridade && <span title={aluno.motivoPrioridade ?? undefined} className="bg-amber-100 text-amber-800 font-bold text-[9px] px-2 py-0.5 rounded-full tracking-wide border border-amber-200">📢 {aluno.prioridade}</span>}
                       </div>
                     </td>
                     <td className="p-4 text-slate-600 text-xs">{nomeInstituicaoPorId.get(aluno.instituicaoId) || 'Desconhecida'}</td>
